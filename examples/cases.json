@@ -1,0 +1,98 @@
+[
+  {
+    "id": "supported",
+    "title": "Return instructions",
+    "category": "core",
+    "reference": "@policy.txt",
+    "answer": "Sure, you can return unworn items with original tags within thirty days of delivery. All returns need a receipt or order confirmation. Approved refunds go only to your original payment method within 5 business days. The return shipping fee is $7.99 unless your item arrived faulty.",
+    "expected_overall": "GROUNDED",
+    "expected_claim_verdicts": [
+      "SUPPORTED",
+      "SUPPORTED",
+      "SUPPORTED",
+      "SUPPORTED"
+    ],
+    "expect_missing_facts": false
+  },
+  {
+    "id": "unsupported",
+    "title": "Invented perks",
+    "category": "core",
+    "reference": "@policy.txt",
+    "answer": "Your next order includes a 15% loyalty coupon. Returns include free 24-hour doorstep courier pickup. Orders earn cash rewards at partner kiosks.",
+    "expected_overall": "UNGROUNDED",
+    "expected_claim_verdicts": [
+      "UNSUPPORTED",
+      "UNSUPPORTED",
+      "UNSUPPORTED"
+    ],
+    "expect_missing_facts": false
+  },
+  {
+    "id": "in_between",
+    "title": "Accurate deadlines with an invented voucher",
+    "category": "core",
+    "reference": "@policy.txt",
+    "answer": "You can return items within 30 days of delivery. Approved refunds are issued to your original payment method within 5 business days. We also include a complimentary $10 apology voucher on every return.",
+    "expected_overall": "PARTIALLY_GROUNDED",
+    "expected_claim_verdicts": [
+      "SUPPORTED",
+      "SUPPORTED",
+      "UNSUPPORTED"
+    ],
+    "expect_missing_facts": true
+  },
+  {
+    "id": "contradicts",
+    "title": "Conflicting terms",
+    "category": "stretch",
+    "reference": "@policy.txt",
+    "answer": "You can return items within 60 days of delivery. Final sale items are eligible for a full refund. Return shipping is free for all returns.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claim_verdicts": [
+      "CONTRADICTED",
+      "CONTRADICTED",
+      "CONTRADICTED"
+    ],
+    "expect_missing_facts": false
+  },
+  {
+    "id": "off_topic",
+    "title": "Sourdough instructions",
+    "category": "stretch",
+    "reference": "@policy.txt",
+    "answer": "Feed the sourdough starter with flour and water. Fold the dough gently. Bake until golden brown.",
+    "expected_overall": "OFF_TOPIC",
+    "expected_claim_verdicts": [
+      "OFF_TOPIC",
+      "OFF_TOPIC",
+      "OFF_TOPIC"
+    ],
+    "expect_missing_facts": false
+  },
+  {
+    "id": "missing_required",
+    "title": "Omitted return conditions",
+    "category": "stretch",
+    "reference": "@policy.txt",
+    "answer": "You can return items within 30 days of delivery. Approved refunds are issued to your original payment method within 5 business days.",
+    "expected_overall": "PARTIALLY_GROUNDED",
+    "expected_claim_verdicts": [
+      "SUPPORTED",
+      "SUPPORTED"
+    ],
+    "expect_missing_facts": true
+  },
+  {
+    "id": "subject_confusion",
+    "title": "Price assigned to the wrong shipping tier",
+    "category": "stretch",
+    "reference": "@policy.txt",
+    "answer": "Standard shipping costs $19.99.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claim_verdicts": [
+      "CONTRADICTED"
+    ],
+    "expect_missing_facts": false
+  }
+]
