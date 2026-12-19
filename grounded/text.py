@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 
 _PROTECTED = re.compile(r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+\.\w+|"
-                        r"\b(?:e\.g|i\.e|u\.s|dr|inc|vs)\.|\d+\.\d+", re.I)
+                        r"\b(?:e\.g|i\.e|u\.s|a\.m|p\.m|mr|mrs|ms|st|no|etc|dr|inc|vs)\.|\d+\.\d+", re.I)
 _PREFIX = re.compile(r"^(?:sure|yes|of course|actually|great question|hi|hello),\s*(?=\w)", re.I)
 _VERBS = set("""is are was were be can may must will do does have has get cost costs apply applies
 include includes offer offers receive earn require requires take takes pay pays cover covers ship
-ships return refund exchange cancel expire allow charge waive provide issue send go goes arrive
+ships expire allow charge waive provide issue send go goes arrive
 arrives start end need needs""".split())
 
 
@@ -40,7 +40,13 @@ def is_pleasantry(sentence: str) -> bool:
 
 def _clause(text: str) -> bool:
     words = re.findall(r"\w+", expand_contractions(text))
-    return len(words) >= 4 and bool(_VERBS.intersection(words))
+    if len(words) < 4:
+        return False
+    if _VERBS.intersection(words):
+        return True
+    start = 2 if words[0] in {"a", "an", "the"} else 1
+    return words[start] not in _STOP and (words[start].endswith(("s", "ed"))
+                                          or len(words) >= 5 and words[0].endswith("s"))
 
 
 def split_claims(answer: str) -> list[str]:
@@ -69,7 +75,10 @@ _CONTRACTIONS = {"can't": "cannot", "won't": "will not", "it's": "it is", "that'
 def expand_contractions(text: str) -> str:
     text = text.lower().replace("’", "'")
     text = re.sub(r"\b\w+'\w+\b", lambda m: _CONTRACTIONS.get(m[0], m[0]), text)
-    return re.sub(r"n't\b", " not", text)
+    text = re.sub(r"n't\b", " not", text)
+    text = re.sub(r"\b(?:not|never) non[- ]", "", text)
+    return re.sub(r"\b(?:not|never) (?:ineligible|excluded|prohibited|forbidden|unable)\b",
+                  lambda m: "able" if m[0].endswith("unable") else "eligible", text)
 
 
 # Lexical equivalents only. Delivery remains distinct from shipping.
@@ -82,7 +91,7 @@ SYNONYMS: dict[str, str] = {
         "eligible": "allowed permitted allow permit", "ineligible": "prohibited excluded forbidden",
         "apply": "applies", "policy": "policies", "pay": "paid pays", "send": "sent",
         "issue": "issued issues", "transfer": "transferable", "day": "days", "take": "takes",
-        "tag": "tags", "package": "packaging packaged", "manual": "manually",
+        "package": "packaging packaged", "manual": "manually",
         "automatic": "automatically", "immediate": "immediately",
         "include": "includes included", "receive": "received receives", "arrive": "arrived arrives",
         "approve": "approved", "month": "monthly months", "item": "items", "use": "used",
@@ -91,8 +100,8 @@ SYNONYMS: dict[str, str] = {
 }
 _STOP = set("""a an the to from by of for on at with into in and or but as if that this these those
 we our us your you i my it its they their them there here is are be been was were being have has
-had do does did can could may might will would should get within up than under over above below
-before after about per when then also please still sure back long make note go next""".split())
+had do does did can could may might will would should get within up than
+about per when then also please still sure back long make note go next""".split())
 
 
 def normalize_token(word: str) -> str:
@@ -101,6 +110,8 @@ def normalize_token(word: str) -> str:
         return SYNONYMS[word]
     if word.endswith(("ss", "us", "is", "only")):
         return word
+    if len(word) == 4 and word.endswith("s") and not word.endswith(("as", "os")):
+        return word[:-1]
     for suffix in ("ing", "ed", "es", "s", "ly"):
         if word.endswith(suffix) and len(word) - len(suffix) >= 4:
             if suffix == "es" and not word.endswith(("ches", "shes", "xes", "sses")):
@@ -112,7 +123,8 @@ def normalize_token(word: str) -> str:
 def tokens(text: str) -> list[str]:
     text = re.sub(r"\bproof of purchase\b", "receipt", expand_contractions(text))
     text = re.sub(r"\b(?:send|sent) back\b", "return", text)
-    return [normalize_token(w) for w in re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+", text)
+    return [normalize_token(w.replace(",", "")) for w in re.findall(
+        r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|[^\W\d_]+", text)
             if w not in _STOP]
 
 

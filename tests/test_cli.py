@@ -36,5 +36,6 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(text.count("Missing (explicit)"), 2)
 
     def test_invalid_flags(self) -> None:
+        self.invoke("--demo", "--required", "receipt", code=2)
         self.invoke("--reference-text", "foo", code=2)
         self.invoke("--answer", "a", "--answer-text", "b", code=2)

@@ -48,10 +48,11 @@ answer -> factual clauses -> rank up to three sentences per claim
 ```
 
 1. Split on sentence boundaries and safe clause breaks. Keep decimals, common abbreviations and links intact. Strip greetings, expand contractions and normalize common word forms.
-2. Rank evidence by inverse document frequency weighted coverage with a small bigram bonus. Prefer the claimed tier. Two sentences can contribute evidence only when their subject modifiers agree. Evidence indices start at zero and include headings on separate lines.
-3. Check for `OFF_TOPIC` first. A conflicting quantity, currency, comparison, fee, polarity or restriction can yield `CONTRADICTED`. Compare durations in days using 30 days per month and 365 per year. Currency codes must match. No exchange rates are applied.
-4. Require backed figures and at least 60% weighted coverage for `SUPPORTED`. Limit novel terms and reject uncertain scope or subject matches. Remaining topical claims are `UNSUPPORTED`. Confidence is a rule score, not a calibrated probability.
-5. With at least one supported claim, scan relevant requirements for missing figures, conditions or low coverage. Explicit facts instead require 55% token coverage, compatible polarity and all figures. Pass `required_facts=[]` to supply an empty checklist.
+2. Compare leading noun phrases across the document to learn which modifiers distinguish subjects. Rank up to three sentences using those modifiers, inverse document frequency and shared bigrams. An unqualified or universal claim can still retrieve exclusions. The checker only combines evidence with matching subject modifiers.
+3. Check for `OFF_TOPIC` first. A lone shared word in a long claim usually counts as incidental unless it leads the subject or a figure matches. Check relevant candidates for conflicting quantities, fees, polarity, exceptions, scope and direction. A clear conflict yields `CONTRADICTED`.
+4. Align same-kind figures by nearby words, breaking ties by closest value. A point or narrower range can fit a policy range. Convert durations to days using 30 days per month and 365 per year. Currency codes must agree. A claim cannot add a bound to an exact figure.
+5. Verify support with **unweighted** content-token coverage. Require at least 70%, all figures backed, matching subjects and zero unexplained content terms. This last check usually requires full coverage. A recognized conditional waiver can supply “free”. Remaining topical claims are `UNSUPPORTED`. Support confidence is capped at 0.98 and is a rule score, not a calibrated probability.
+6. Check omissions one answer clause at a time. For supported evidence and closely related mandatory rules, check 70% coverage, quantities, polarity and condition text. Explicit checklist entries require all normalized terms in one clause. An opposing assertion can veto coverage. Pass `required_facts=[]` to supply an empty checklist. The CLI rejects `--demo` with `--required`.
 
 An empty answer is `UNGROUNDED`. Otherwise a contradiction wins, followed by an entirely `OFF_TOPIC` answer. Complete support with no omissions is `GROUNDED`. Some support with gaps is `PARTIALLY_GROUNDED`. Other answers are `UNGROUNDED`.
 
@@ -78,7 +79,7 @@ Overall: CONTRADICTED
 | We sell helmets. Parking is available. These items are washable. | Helmets are washable. | `UNSUPPORTED` because the checker cannot resolve “these items” across sentences. |
 | Tickets cost $50 with a 20% discount. | Tickets cost $40. | `CONTRADICTED` because the checker compares stated prices without calculating the discount. |
 
-A conditional fee exception is interpreted as a waiver when the claim names the matching condition. Nested exceptions, multiple prices in a single sentence and unfamiliar tier names can defeat these rules. Use explicit required facts when omissions matter.
+A conditional fee exception is interpreted as a waiver when the claim names the matching condition. Nested exceptions, multiple prices in a single sentence and unusual subject word order can defeat these rules. Use explicit required facts when omissions matter.
 
 ## One Thing I'd Change Next
 

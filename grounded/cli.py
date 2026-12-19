@@ -52,6 +52,9 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Emit machine-readable results")
     args = parser.parse_args()
 
+    if args.demo and args.required:
+        parser.error("--required cannot be used with --demo")
+
     def read(name: str) -> str:
         path = getattr(args, name)
         if path is not None:

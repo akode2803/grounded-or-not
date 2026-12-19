@@ -15,6 +15,24 @@ class Checker(unittest.TestCase):
         verdict = check_answer(ref, answer).claims[0]
         self.assertEqual(verdict.verdict, expected, verdict)
 
+    def test_number_forms(self) -> None:
+        self.assertEqual(extract_quantities("One-time offer"), [])
+        for raw, expected in [("two hundred", 200), ("eighty nine", 89), ("$1,200.50", 1200.5),
+                              ("twenty-four hours", 1), ("86400 seconds", 1)]:
+            self.assertEqual([q.value for q in extract_quantities(raw)], [expected])
+        for text in ("between 5 and 7 days", "5 to 7 business days"):
+            q, = extract_quantities(text)
+            self.assertEqual((q.value, q.value_max), (5, 7))
+            self.assertTrue(extract_quantities("5 to 6 days")[0].matches(q))
+            self.assertFalse(extract_quantities("6 to 8 days")[0].matches(q))
+
+    def test_clause_variety(self) -> None:
+        text = "Standard check-in begins at 3 p.m. and checkout is at 11 a.m."
+        self.assertEqual(split_sentences(text), [text])
+        text = ("Medical absences require a signed note submitted within 7 days, "
+                "and students forfeit attendance points immediately.")
+        self.assertEqual(len(split_claims(text)), 2)
+
     def test_sentences(self) -> None:
         parts = ["Dr. Lee pays $7.99, e.g. in the U.S. office.",
                  "Visit https://a.example/x?q=3.5 or email me@foo.org.",

@@ -9,14 +9,20 @@ from grounded.text import split_sentences
 
 
 class Examples(unittest.TestCase):
+    def test_policy_self_support(self) -> None:
+        policy = (EXAMPLES / "policy.txt").read_text(encoding="utf-8")
+        for sentence in split_sentences(policy):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(check_answer(policy, sentence).claims[0].verdict, "SUPPORTED")
+
     def test_cases(self) -> None:
-        cases = json.loads((EXAMPLES / "cases.json").read_text())
+        cases = json.loads((EXAMPLES / "cases.json").read_text(encoding="utf-8"))
         self.assertEqual(len(cases), 7)
         for case in cases:
             with self.subTest(case=case["id"]):
                 ref = case["reference"]
                 if ref.startswith("@"):
-                    ref = (EXAMPLES / ref[1:]).read_text()
+                    ref = (EXAMPLES / ref[1:]).read_text(encoding="utf-8")
                 result = check_answer(ref, case["answer"], required_facts=case.get("required_facts"))
                 self.assertEqual(result.overall_verdict, case["expected_overall"])
                 self.assertEqual([c.verdict for c in result.claims], case["expected_claim_verdicts"])

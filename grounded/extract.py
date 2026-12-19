@@ -16,47 +16,53 @@ class Quantity:
     comparator: str | None = None
     currency_code: str | None = None
 
+    value_max: float | None = None
+    context: frozenset[str] = frozenset()
+
     def matches(self, other: Quantity) -> bool:
+        low, high = self.value, self.value_max if self.value_max is not None else self.value
+        limit = other.value_max if other.value_max is not None else other.value
         return (self.kind == other.kind and self.currency_code == other.currency_code
-                and math.isclose(self.value, other.value, rel_tol=1e-6)
-                and compatible(self.qualifier, other.qualifier)
-                and compatible(self.comparator, other.comparator))
-
-
-def compatible(left: str | None, right: str | None) -> bool:
-    return not left or not right or left == right
+                and (not self.qualifier or not other.qualifier or self.qualifier == other.qualifier)
+                and (not self.comparator or self.comparator == other.comparator)
+                and (low >= other.value or math.isclose(low, other.value, rel_tol=1e-6))
+                and (high <= limit or math.isclose(high, limit, rel_tol=1e-6)))
 
 
 _WORDS = dict(enumerate("zero one two three four five six seven eight nine ten eleven twelve "
                         "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()))
 _VALUES = {v: k for k, v in _WORDS.items()}
-_VALUES.update(thirty=30, forty=40, fifty=50, sixty=60, ninety=90, hundred=100)
+_VALUES.update(thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90, hundred=100)
 _CODES = {"$": "USD", "€": "EUR", "£": "GBP", "₹": "INR", "dollar": "USD",
           "euro": "EUR", "pound": "GBP", "rupee": "INR"}
-_DAYS = {"hour": 1/24, "day": 1, "week": 7, "month": 30, "year": 365}
+_DAYS = {"second": 1/86400, "minute": 1/1440, "hour": 1/24, "day": 1, "week": 7, "month": 30, "year": 365}
+_ONES = "|".join(_WORDS[i] for i in range(1, 10))
+_TENS = "|".join(k for k, v in _VALUES.items() if 20 <= v < 100)
+_NUM = (rf"(?:\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d+(?:\.\d+)?|"
+        rf"(?:{_TENS})[- ](?:{_ONES})|(?:{_ONES}) hundred|{'|'.join(_VALUES)})(?!-time\b)")
 _PATTERN = re.compile(
-    r"(?<!\w)(?:(?P<prefix>[$€£₹]|USD|EUR|GBP|INR)\s*)?"
-    rf"(?P<num>\d+(?:\.\d+)?|one hundred|{'|'.join(_VALUES)})"
+    r"(?<!\w)(?P<between>between\s+)?(?:(?P<prefix>[$€£₹]|USD|EUR|GBP|INR)\s*)?"
+    rf"(?P<num>{_NUM})(?:\s*(?(between)and|(?:to|[-–]))\s*(?P=prefix)?(?P<end>{_NUM}))?"
     r"(?:[\s-]*(?:(?P<qual>business|working|calendar)[\s-]+)?"
-    r"(?P<unit>%|(?:percent|USD|EUR|GBP|INR|(?:dollar|euro|pound|rupee|hour|day|week|month|year)s?)\b)|\b)", re.I)
+    r"(?P<unit>%|(?:percent|USD|EUR|GBP|INR|(?:dollar|euro|pound|rupee|second|minute|hour|day|week|month|year)s?)\b)|\b)", re.I)
 _BOUND = re.compile(r"\b(?:(within|up to|at most|under|less than|below|before|max(?:imum)?)|"
                     r"(at least|over|more than|above|after|min(?:imum)?))\b(?:\s+\w+){0,2}\s*$", re.I)
 
 
+def _number(raw: str) -> float:
+    if raw[0].isdigit():
+        return float(raw.replace(",", ""))
+    parts = [_VALUES[w] for w in raw.lower().replace("-", " ").split()]
+    return float(math.prod(parts) if parts[-1] == 100 else sum(parts))
+
+
 def extract_quantities(text: str) -> list[Quantity]:
     result = []
-    matches = list(_PATTERN.finditer(text))
-    for i, m in enumerate(matches):
-        number = m["num"].lower()
-        value = float(number) if number[0].isdigit() else float(_VALUES.get(number, 100))
-        # In "5 to 7 business days" both endpoints inherit the trailing unit.
-        suffix = m
-        if not m["unit"] and not m["prefix"] and i + 1 < len(matches):
-            following = matches[i + 1]
-            if text[m.end():following.start()].strip() in {"to", "-", "–"} and following["unit"]:
-                suffix = following
-        unit = (suffix["unit"] or "").lower().removesuffix("s")
-        bound = _BOUND.search(text[:m.start()])
+    for m in _PATTERN.finditer(text):
+        unit = (m["unit"] or "").lower().removesuffix("s")
+        left, right = text[:m.start()], text[m.end():]
+        context = content_tokens(" ".join(left.split()[-4:] + right.split()[:4]))
+        bound = _BOUND.search(left)
         comparator = ("upper" if bound[1] else "lower") if bound else None
         code = qualifier = None
         if m["prefix"] or unit in _CODES or unit in ("usd", "eur", "gbp", "inr"):
@@ -66,34 +72,36 @@ def extract_quantities(text: str) -> list[Quantity]:
             kind = "percent"
         elif unit in _DAYS:
             kind = "duration"
-            value *= _DAYS[unit]
-            if suffix["qual"]:
-                qualifier = "calendar" if suffix["qual"].lower() == "calendar" else "business"
+            if m["qual"]:
+                qualifier = "calendar" if m["qual"].lower() == "calendar" else "business"
         else:
             kind = "number"
-        result.append(Quantity(value, kind, m[0], qualifier, comparator, code))
+        scale = _DAYS.get(unit, 1)
+        upper = _number(m["end"]) * scale if m["end"] else None
+        result.append(Quantity(_number(m["num"]) * scale, kind, m[0], qualifier, comparator,
+                               code, upper, frozenset(context)))
     return result
 
 
+def aligned(q: Quantity, figures: list[Quantity]) -> Quantity | None:
+    choices = [p for p in figures if p.kind == q.kind]
+    return max(choices, key=lambda p: (len(q.context & p.context), -abs(q.value - p.value)), default=None)
+
+
 def normalized_figures(text: str) -> str:
-    """Use comparable values for retrieval while retaining the original units for verification."""
+    # Values are verified separately so range interiors have the same lexical representation.
     figures = iter(extract_quantities(text))
-    def replace(m: re.Match[str]) -> str:
-        q = next(figures)
-        return f" {q.value:.12g} {q.kind if q.kind != 'number' else ''} "
-    return _PATTERN.sub(replace, text)
+    return _PATTERN.sub(lambda m: f" {next(figures).kind} ", text)
 
 
 _NEG = re.compile(r"\b(?:not|no|never|cannot|without|ineligible|prohibited|excluded|forbidden|"
-                  r"unable|neither|nor|final sale)\b|\bnon[- ]")
+                  r"unable|neither|nor)\b|\bnon[- ]")
 DISMISS = re.compile(r"\b(?:regardless of|even if|no matter|without needing|even without)\b", re.I)
 POLAR_OPPOSITES: list[tuple[set[str], set[str]]] = [
-    ({"free", "complimentary", "waive", "no fee", "no charge"}, {"fee", "charge", "cost", "paid", "pay"}),
-    ({"eligible", "allow", "permit", "can", "may", "refundable"},
-     {"ineligible", "prohibit", "exclude", "cannot", "non-refundable"}),
-    ({"require", "mandatory", "must"}, {"optional", "not require", "unnecessary"}),
-    ({"full"}, {"partial"}), ({"automatic", "automatically"}, {"manual", "manually"}),
-    ({"instant", "immediate", "immediately"}, {"business day", "wait", "delay"}),
+    ({"eligible"}, {"ineligible", "cannot"}), ({"require"}, {"optional", "unnecessary"}),
+    ({"full"}, {"partial"}), ({"automatic"}, {"manual"}),
+    ({"instant", "immediate"}, {"wait", "delay"}), ({"before"}, {"after"}),
+    ({"under", "below"}, {"over", "above"}),
 ]
 
 
@@ -112,17 +120,8 @@ def detect_negated_targets(text: str) -> set[str]:
 
 
 def has_universal_scope(text: str) -> bool:
-    return bool(re.search(r"\b(?:all|every|any|always)\b(?!\s+(?:other )?questions)", text, re.I))
+    return bool(re.search(r"\b(?:all(?!-)|every|any|always)\b(?!\s+(?:other )?questions)", text, re.I))
 
 
 def has_restriction(text: str) -> bool:
     return bool(re.search(r"\b(?:only|except|unless|excluding|must|required|cannot)\b", text, re.I))
-
-
-def modifiers(text: str) -> set[str]:
-    words = content_tokens(text)
-    result = words & {"standard", "express", "domestic", "international", "annual", "basic", "enterprise"}
-    for phrase in ("monthly", "full-price", "final sale"):
-        if re.search(r"\b" + phrase.replace("-", "[- ]") + r"\b", text, re.I):
-            result.add("month" if phrase == "monthly" else phrase)
-    return result
